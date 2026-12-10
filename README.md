@@ -1,45 +1,62 @@
 <p align="center">
-  <img src="assets/hero-banner.svg" alt="POD Smart Router: Autonomous Print-on-Demand order routing engine across Printify and Gelato" width="100%" />
+  <img src="assets/hero-banner.svg" alt="POD Smart Router: print-on-demand order routing engine across Printify and Gelato" width="100%" />
 </p>
 
-# POD Smart Router
+<h1 align="center">POD Smart Router</h1>
 
-Zero-dependency Python 3.10+ order routing engine and domestic cost optimizer for print-on-demand sellers: automated carrier and production partner routing (Printify vs. Gelato), multi-currency landed cost optimization, customs tariff avoidance, production API dispatch payload generation, loopback HTTP workstation, and a 4-tool MCP stdio server.
+<p align="center">Order routing engine that sends each print-on-demand order to Printify or Gelato based on landed cost, delivery days, and customs.</p>
 
-- Zoth Studio v2 dossier: https://zoth.nullai.tech/tools/pod-smart-router
-- Local workstation: `http://127.0.0.1:8117`
-- Runtime dependencies: none (Python standard library only)
-- License: MIT
+<p align="center">
+  <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License: MIT" />
+  <img src="https://img.shields.io/badge/python-3.10%2B-blue?style=flat-square" alt="Python 3.10 or newer" />
+  <img src="https://img.shields.io/badge/version-2.5.0-informational?style=flat-square" alt="Version 2.5.0" />
+  <img src="https://img.shields.io/badge/deps-zero-lightgrey?style=flat-square" alt="Zero runtime dependencies" />
+</p>
+
+| Catalog | Destinations | Rules | Port |
+| --- | --- | --- | --- |
+| 10 products | 13 country codes | 5 routing rules | `8117` |
+
+## 30-Second Quickstart
+
+```bash
+git clone https://github.com/1nc0gn30/pod-smart-router.git
+cd pod-smart-router
+pip install -e .
+./bin/pod-smart-router route --sku gildan_18000 --country GB --rule balanced
+./bin/pod-smart-router server --port 8117
+```
+
+Open `http://127.0.0.1:8117` in a browser for the workstation.
 
 ## What It Does
 
-- **Multi-partner routing**: Dynamically evaluates wholesale pricing, regional manufacturing hubs, shipping lead times, and customs borders across Printify and Gelato to pick the optimal supplier.
+- **Multi-partner routing**: Compares wholesale pricing, regional hubs, shipping lead times, and customs borders across Printify and Gelato, then selects one supplier per order.
 - **Rule-based decision policies**:
-  - `balanced`: Blends landed wholesale cost, shipping speed, and customs avoidance.
-  - `cheapest`: Prioritizes lowest absolute landed wholesale plus carrier cost.
-  - `fastest`: Prioritizes shortest delivery window.
-  - `domestic_only`: Enforces domestic fulfillment inside the recipient's country.
-  - `customs_avoidance`: Avoids cross-border customs declarations and tariffs.
-- **Catalog benchmark matrix**: Side-by-side pricing, domestic hub counts, and lead times across 10 benchmark apparel, drinkware, and home decor products.
-- **Dispatch payload generator**: Compiles verified production API request JSON for Printify v1 orders and Gelato v2 orders.
-- **Environmental savings**: Quantifies estimated ground versus air transit miles saved by domestic fulfillment.
+  - `balanced`: Weights landed cost, shipping days, and customs avoidance.
+  - `cheapest`: Selects the lowest landed wholesale plus carrier cost.
+  - `fastest`: Selects the shortest delivery window.
+  - `domestic_only`: Requires fulfillment inside the recipient country.
+  - `customs_avoidance`: Avoids cross-border declarations and tariffs.
+- **Catalog benchmark matrix**: Side-by-side pricing, domestic hub counts, and lead times across 10 apparel, drinkware, and home decor products.
+- **Dispatch payload generator**: Builds order request JSON for Printify v1 orders and Gelato v2 orders.
+- **Transit savings**: Records ground-versus-air miles saved through domestic fulfillment.
 
 ## How It Works
 
-```text
-src/pod_smart_router/
-├── catalog_matrix.py   # Benchmark product specs and regional hub availability
-├── router.py           # Core routing decision engine and scoring algorithms
-├── payload_gen.py      # Production API dispatch payload generators (Printify & Gelato)
-├── partner_client.py   # Partner API client abstraction
-├── mcp_server.py       # MCP stdio server (JSON-RPC 2.0: initialize, tools/list, tools/call)
-├── server.py           # Loopback HTTP API + static workstation from public/
-└── cli.py              # `pod-smart-router` entry point
-bin/pod-smart-router         # Runs the CLI from checkout
-public/                      # Browser workstation (routing playground and dispatch preview)
+```mermaid
+flowchart LR
+    order[Order: sku + country + qty] --> router[router.py: score 5 rules]
+    router --> printify[Printify quote]
+    router --> gelato[Gelato quote]
+    printify --> decision[RoutingDecision]
+    gelato --> decision
+    decision --> payload[payload_gen.py: dispatch JSON]
+    decision --> api[server.py: REST + workstation]
+    decision --> mcp[Model Context Protocol stdio server]
 ```
 
-The HTTP server only accepts browser requests from `localhost` / `127.0.0.1` / `[::1]` origins and binds to `127.0.0.1` by default.
+The HTTP server binds to `127.0.0.1` by default and accepts browser requests only from `localhost`, `127.0.0.1`, and `[::1]` origins.
 
 ## Install
 
@@ -49,60 +66,70 @@ cd pod-smart-router
 pip install -e .
 ```
 
-Or run directly without installation via the runner script:
+Run without installing:
 
 ```bash
 ./bin/pod-smart-router --help
 ```
 
+Requirements: Python 3.10 or newer. Runtime dependencies: none (standard library only). Tests: `pytest tests` (also `npm test`).
+
 ## Configuration
 
-The core routing engine and catalog benchmarks run completely offline with no API keys or environment variables required.
+The routing engine and catalog benchmarks run offline with no API keys required.
 
-Optional environment variables:
-- `POD_ROUTER_PORT`: Custom listening port for the HTTP daemon (default: `8117`).
-- `ZOTH_BIND_HOST`: Custom bind interface (default: `127.0.0.1`).
-- `PRINTIFY_API_TOKEN`: Printify API token for live shop queries.
-- `GELATO_API_KEY`: Gelato API key for live order submission.
+| Variable | Default | Use |
+| --- | --- | --- |
+| `POD_ROUTER_PORT` | `8117` | Listening port for the HTTP daemon |
+| `ZOTH_BIND_HOST` | `127.0.0.1` | Bind interface |
+| `PRINTIFY_API_TOKEN` | — | Live Printify shop queries |
+| `GELATO_API_KEY` | — | Live Gelato order submission |
 
-## CLI reference
+## CLI and API Reference
 
-```bash
-# Check service status and routing rules
-pod-smart-router status
-pod-smart-router --json
+| Area | Command / Route | Result |
+| --- | --- | --- |
+| CLI | `pod-smart-router status` | Daemon status, catalog count, rules |
+| CLI | `pod-smart-router route --sku gildan_18000 --country GB --rule balanced` | Routing decision for one order |
+| CLI | `pod-smart-router matrix` | Side-by-side Printify vs Gelato catalog |
+| CLI | `pod-smart-router dispatch --sku gildan_18000 --country GB` | Printify v1 or Gelato v2 order JSON |
+| CLI | `pod-smart-router server --port 8117` | Local HTTP workstation |
+| CLI | `pod-smart-router --json` | Status and telemetry as JSON |
+| REST | `GET /health`, `GET /api/health` | Service health and partner status |
+| REST | `GET /api/catalog/matrix` | Benchmark product catalog |
+| REST | `GET /api/rules` | Decision policy list |
+| REST | `GET /api/savings?monthly_orders=100` | Projected savings estimate |
+| REST | `GET /api/destinations`, `GET /api/stats` | Country codes and telemetry |
+| REST | `POST /api/route` | Order routing request JSON |
+| REST | `POST /api/dispatch` | Dispatch JSON generator |
+| Model Context Protocol | `pod_route_order` | Fulfillment partner, costs, delivery estimate |
+| Model Context Protocol | `pod_compare_pricing` | Side-by-side cost breakdown |
+| Model Context Protocol | `pod_generate_dispatch_payload` | Printify or Gelato order body |
+| Model Context Protocol | `pod_list_routing_rules` | Routing strategy list |
+| Model Context Protocol | `pod_calculate_savings` | Monthly and annual savings projection |
+| Model Context Protocol | `pod_get_factory_coverage` | Domestic coverage and customs risk by country |
 
-# Calculate optimal route for a Gildan 18000 sweatshirt shipped to the UK
-pod-smart-router route --sku gildan_18000 --country GB --rule balanced
+The Model Context Protocol server uses stdio with JSON-RPC 2.0 (`initialize`, `tools/list`, `tools/call`). Destinations: `US`, `CA`, `GB`, `DE`, `FR`, `IT`, `ES`, `AU`, `NZ`, `JP`, `NL`, `SE`, `GLOBAL`. Files: `src/pod_smart_router/server.py` serves `public/`; entry points are `server.py`, `bin/pod-smart-router`, and `bin/pod-smart-router-tui`.
 
-# View side-by-side catalog matrix across Printify and Gelato
-pod-smart-router matrix
+<details>
+<summary>Repository tree</summary>
 
-# Generate production API dispatch payload
-pod-smart-router dispatch --sku gildan_18000 --country GB
-
-# Launch local HTTP workstation
-pod-smart-router server --port 8117
+```text
+src/pod_smart_router/
+├── catalog_matrix.py   # Benchmark product specs and regional hub availability
+├── router.py           # Routing decision engine and scoring
+├── payload_gen.py      # Dispatch payload generators (Printify v1 and Gelato v2)
+├── partner_client.py   # Partner API client abstraction
+├── mcp_server.py       # Model Context Protocol stdio server (6 tools)
+├── server.py           # Loopback HTTP API plus static workstation from public/
+└── cli.py              # pod-smart-router entry point
+bin/pod-smart-router         # Runs the CLI from checkout
+bin/pod-smart-router-tui     # Braille TUI and benchmark harness
+public/                      # Browser workstation (routing playground and dispatch preview)
+tests/                       # pytest suite (bind host, loopback guards, routing rules)
 ```
 
-## MCP/REST reference
-
-### MCP stdio tools
-
-When registered in an MCP host (such as Antigravity or Claude Desktop):
-- `route_order`: Calculates optimal fulfillment partner, landed costs, savings, and delivery estimate.
-- `get_catalog_matrix`: Returns side-by-side product pricing and regional hub availability.
-- `generate_dispatch_payload`: Constructs production-ready Printify or Gelato API request bodies.
-- `evaluate_destination_hubs`: Analyzes local manufacturing presence for a given destination country code.
-
-### REST endpoints
-
-- `GET /health` - Service health and partner availability status.
-- `GET /api/catalog/matrix` - Benchmark product catalog.
-- `GET /api/destinations` - Supported destination country codes.
-- `GET /api/rules` - Supported decision policies.
-- `POST /api/route` - Order routing request JSON payload.
-- `POST /api/dispatch` - Production dispatch JSON generator.
+</details>
 
 ## Port
 
